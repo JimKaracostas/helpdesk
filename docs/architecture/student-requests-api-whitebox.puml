@@ -1,0 +1,42 @@
+@startuml
+title API Application - UML Component Diagram (white-box)
+
+skinparam componentStyle uml2
+skinparam shadowing false
+
+interface "Requests REST API" as i_rest
+interface "DataSource (PostgreSQL)" as i_db
+interface "Event Bus" as i_bus
+
+component "API Application" as api {
+  portin "http" as p_http
+  portout "db" as p_db
+  portout "events" as p_events
+
+  component "REST Controllers" as ctrl
+  component "Requests" as req
+  component "Identity & Access" as iam
+  component "History" as hist
+  component "Outbox Relay" as relay
+  component "Repositories" as repo
+
+  interface "IRequestService" as i_req
+
+  p_http ..> ctrl : <<delegate>>
+  ctrl ..> i_req : <<use>>
+  ctrl ..> iam : <<use>>
+  req -right- i_req
+
+  req ..> hist : <<use>>
+  req ..> repo : <<use>>
+  hist ..> repo : <<use>>
+  relay ..> repo : <<use>>
+
+  repo ..> p_db : <<delegate>>
+  relay ..> p_events : <<delegate>>
+}
+
+i_rest -down- p_http
+p_db ..> i_db : <<use>>
+p_events ..> i_bus : <<use>>
+@enduml

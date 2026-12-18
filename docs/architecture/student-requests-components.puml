@@ -1,0 +1,31 @@
+@startuml
+title Αιτήσεις Φοιτητών - UML Component Diagram (black-box)
+
+skinparam componentStyle uml2
+skinparam shadowing false
+skinparam nodesep 80
+skinparam ranksep 60
+
+component "API Application" as api
+component "Web App" as web
+component "Message Broker" as broker
+component "Notification Worker" as worker
+
+interface "Requests REST API" as i_api
+interface "Event Bus" as i_bus
+interface "SMTP" as i_smtp
+
+api -right- i_api
+web .left.> i_api : <<use>>
+
+broker -up- i_bus
+api .down.> i_bus : <<use>>
+worker .left.> i_bus : <<use>>
+
+worker .down.> i_smtp : <<use>>
+
+note bottom of i_smtp
+  Εξωτερικό (IF-01, C-02):
+  το παρέχει ο ιδρυματικός SMTP
+end note
+@enduml

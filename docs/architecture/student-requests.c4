@@ -1,0 +1,233 @@
+specification {
+  element actor {
+    style {
+      shape person
+      color primary
+    }
+  }
+  element system {
+    style {
+      shape rectangle
+      color primary
+    }
+  }
+  element external {
+    style {
+      shape rectangle
+      color muted
+    }
+  }
+  element container {
+    style {
+      shape rectangle
+      color secondary
+    }
+  }
+  element browser_app {
+    style {
+      shape browser
+      color secondary
+    }
+  }
+  element database {
+    style {
+      shape cylinder
+      color secondary
+    }
+  }
+  element queue {
+    style {
+      shape queue
+      color secondary
+    }
+  }
+  element component {
+    style {
+      shape rectangle
+      color sky
+    }
+  }
+  tag later
+}
+
+model {
+  student = actor 'Φοιτητής' {
+    description 'Υποβάλλει αιτήσεις, παρακολουθεί την πρόοδο, απαντά σε συμπληρώσεις'
+  }
+  staff = actor 'Υπάλληλος / Προϊστάμενος' {
+    description 'Ουρά τμήματος, ανάληψη, έλεγχος, εισηγήσεις (R2: ανάθεση, dashboard)'
+  }
+  president = actor 'Πρόεδρος Τμήματος' {
+    description 'Εγκρίνει ή απορρίπτει αιτήσεις «Προς έγκριση» με αιτιολόγηση (FR-24)'
+  }
+  admin = actor 'Admin' {
+    description 'Χρήστες, ρόλοι, 18 τμήματα (R2: τύποι, προθεσμίες, αργίες)'
+  }
+
+  ext_systems = external 'Συστήματα Ιδρύματος (R2)' {
+    #later
+    description 'Portal φοιτητών & άλλα συστήματα (IF-02, R2: FR-16)'
+  }
+  smtp = external 'Ιδρυματικός SMTP server' {
+    description 'Αποστολή email ειδοποιήσεων (IF-01, C-02)'
+  }
+  idp = external 'Identity Provider (R3)' {
+    #later
+    description 'OpenID Connect με ιδρυματικό λογαριασμό (IF-03, προαιρετικό FR-05)'
+  }
+  registry = external 'Φοιτητολόγιο (R2)' {
+    #later
+    description 'Μόνο ανάγνωση στοιχείων φοίτησης (IF-05, R2: FR-27)'
+  }
+
+  requests_sys = system 'Σύστημα Αιτήσεων Φοιτητών' {
+    description 'Καταγράφει, δρομολογεί, ελέγχει και παρακολουθεί αιτήσεις φοιτητών (18 τμήματα)'
+
+    webapp = browser_app 'Web App' {
+      technology 'TypeScript / React'
+      description 'Πύλη φοιτητών, κονσόλα γραμματείας, Προέδρου & Admin, ΕΛ/ΑΓΓ (C-04)'
+    }
+
+    api = container 'API Application' {
+      technology 'Modular Monolith (ADR-0001)'
+      description 'Κανόνες αιτήσεων, κύκλος ζωής §5, δικαιώματα §2, ιστορικό, outbox'
+
+      controllers = component 'REST Controllers' {
+        description 'Endpoints /requests, /users, /departments· έλεγχος εισόδου (FR-10–24, FR-04, R2: FR-16)'
+      }
+      identity = component 'Identity & Access' {
+        description 'Σύνδεση, ρόλοι, απομόνωση φοιτητή/τμήματος (FR-01–03, NFR-09, R3: FR-05)'
+      }
+      requests_mod = component 'Requests' {
+        description 'Υποβολή, αριθμός, ουρά FIFO, κύκλος ζωής, απόφαση Προέδρου (FR-10–25, BR-01–05, ADR-0003)'
+      }
+      history = component 'History' {
+        description 'Αμετάβλητο ιστορικό RequestEvent & audit log πρόσβασης (FR-60, FR-61, NFR-10)'
+      }
+      deadlines = component 'Deadlines & Escalation (R2)' {
+        #later
+        description 'Υπολογισμός προθεσμιών §6, 80%, κλιμάκωση BR-10–13 (R2: FR-40–43)'
+      }
+      registry_client = component 'Student Registry Client (R2)' {
+        #later
+        description 'Ανάγνωση στοιχείων φοίτησης με fallback (R2: FR-27, IF-05, ADR-0005)'
+      }
+      reporting = component 'Reporting & PDF (R3)' {
+        #later
+        description 'Dashboard προϊσταμένου, CSV και PDF βεβαιώσεις (R3: FR-50–52)'
+      }
+      repositories = component 'Repositories' {
+        description 'Πρόσβαση PostgreSQL· αίτηση, ιστορικό & outbox στην ίδια συναλλαγή (FR-60, ADR-0001–02)'
+      }
+      outbox_relay = component 'Outbox Relay' {
+        description 'Δημοσίευση outbox events στον broker (FR-30–33, ADR-0002)'
+      }
+
+      controllers -> identity 'ελέγχει ταυτότητα & ρόλο'
+      controllers -> requests_mod 'καλεί ενέργειες αίτησης'
+      controllers -> reporting 'ζητά αναφορές & PDF (R3)'
+      requests_mod -> history 'καταγράφει συμβάντα'
+      requests_mod -> deadlines 'υπολογίζει προθεσμίες (R2)'
+      requests_mod -> registry_client 'διαβάζει στοιχεία φοίτησης (R2)'
+      requests_mod -> repositories 'αποθηκεύει αίτηση & outbox'
+      history -> repositories 'αποθηκεύει ιστορικό & audit'
+      deadlines -> repositories 'διαβάζει πολιτικές & αργίες (R2)'
+      reporting -> repositories 'διαβάζει συγκεντρωτικά (R3)'
+      outbox_relay -> repositories 'διαβάζει πίνακα outbox'
+    }
+
+    db = database 'Βάση Δεδομένων' {
+      technology 'PostgreSQL 17 (C-03)'
+      description 'Αιτήσεις, χρήστες, τμήματα, ιστορικό, αργίες, outbox'
+    }
+
+    broker = queue 'Message Broker' {
+      technology 'RabbitMQ'
+      description 'Ουρές events για email & ασύγχρονες εργασίες (ADR-0002)'
+    }
+
+    worker = container 'Notification Worker' {
+      technology 'Async Worker (ADR-0001)'
+      description 'Αποστολή email ΕΛ/ΑΓΓ (retry 24h), αυτόματη αρχειοθέτηση (§5.2), PDF (R3)'
+    }
+
+    storage = database 'Object Storage (R2/R3)' {
+      #later
+      technology 'MinIO (S3 API)'
+      description 'Δικαιολογητικά φοιτητών & εκδοθέντα PDF (IF-04, R2: FR-14, R3: FR-52)'
+    }
+
+    // Container interactions
+    webapp -> api 'καλεί το API [JSON/HTTPS]' 'JSON/HTTPS'
+    api -> db 'διαβάζει/γράφει [SQL]' 'SQL'
+    api -> broker 'δημοσιεύει events [AMQP]' 'AMQP'
+    broker -> worker 'παραδίδει events [AMQP]' 'AMQP'
+    api -> storage 'αποθηκεύει συνημμένα (R2) [S3 API]' 'S3 API'
+    worker -> storage 'αποθηκεύει PDF βεβαιώσεις (R3) [S3 API]' 'S3 API'
+    worker -> db 'τρέχει περιοδική αρχειοθέτηση [SQL]' 'SQL'
+  }
+
+  // System Context & External relationships
+  student -> requests_sys 'υποβάλλει & παρακολουθεί αιτήσεις [HTTPS]' 'HTTPS'
+  staff -> requests_sys 'αναλαμβάνει, ελέγχει & διαβιβάζει [HTTPS]' 'HTTPS'
+  president -> requests_sys 'εγκρίνει ή απορρίπτει αιτήσεις [HTTPS]' 'HTTPS'
+  admin -> requests_sys 'διαχειρίζεται χρήστες & τμήματα [HTTPS]' 'HTTPS'
+  ext_systems -> requests_sys 'υποβάλλει αιτήσεις (R2) [REST / API key]' 'REST / API key'
+  requests_sys -> smtp 'στέλνει email ειδοποιήσεων [SMTP]' 'SMTP'
+  requests_sys -> idp 'ταυτοποιεί χρήστη (R3) [OIDC]' 'OIDC'
+  requests_sys -> registry 'διαβάζει στοιχεία φοίτησης (R2) [REST/HTTPS]' 'REST/HTTPS'
+
+  // Detailed actor -> webapp & worker -> external
+  student -> requests_sys.webapp 'υποβάλλει & παρακολουθεί αιτήσεις [HTTPS]' 'HTTPS'
+  staff -> requests_sys.webapp 'χειρίζεται ουρά τμήματος [HTTPS]' 'HTTPS'
+  president -> requests_sys.webapp 'αποφασίζει για «Προς έγκριση» [HTTPS]' 'HTTPS'
+  admin -> requests_sys.webapp 'ρυθμίζει χρήστες & τμήματα [HTTPS]' 'HTTPS'
+  ext_systems -> requests_sys.api 'υποβάλλει/διαβάζει αιτήσεις (R2) [REST / API key]' 'REST / API key'
+  requests_sys.api -> idp 'ταυτοποιεί χρήστη (R3) [OIDC]' 'OIDC'
+  requests_sys.api -> registry 'ανακτά στοιχεία φοίτησης (R2) [REST/HTTPS]' 'REST/HTTPS'
+  requests_sys.worker -> smtp 'στέλνει email ειδοποιήσεων [SMTP]' 'SMTP'
+
+  // Component -> Container / External links for Level 3 view
+  requests_sys.webapp -> requests_sys.api.controllers 'καλεί το API [JSON/HTTPS]' 'JSON/HTTPS'
+  ext_systems -> requests_sys.api.controllers 'υποβάλλει αιτήσεις (R2) [REST / API key]' 'REST / API key'
+  requests_sys.api.repositories -> requests_sys.db 'διαβάζει/γράφει [SQL]' 'SQL'
+  requests_sys.api.outbox_relay -> requests_sys.broker 'δημοσιεύει events [AMQP]' 'AMQP'
+  requests_sys.api.identity -> idp 'ταυτοποιεί χρήστη (R3) [OIDC]' 'OIDC'
+  requests_sys.api.registry_client -> registry 'ανακτά στοιχεία φοίτησης (R2) [REST/HTTPS]' 'REST/HTTPS'
+  requests_sys.api.requests_mod -> requests_sys.storage 'αποθηκεύει δικαιολογητικά (R2) [S3 API]' 'S3 API'
+}
+
+views {
+  view context {
+    title 'C4 Context - Σύστημα Διαχείρισης Αιτήσεων Φοιτητών'
+    include student, staff, president, admin, requests_sys, ext_systems, smtp, idp, registry
+    style ext_systems, idp, registry {
+      border dashed
+    }
+  }
+
+  view containers of requests_sys {
+    title 'C4 Containers - Σύστημα Διαχείρισης Αιτήσεων Φοιτητών'
+    include student, staff, president, admin, ext_systems, idp, registry, smtp
+    include requests_sys.*
+    style ext_systems, idp, registry, requests_sys.storage {
+      border dashed
+    }
+  }
+
+  view containers_r1 of requests_sys {
+    title 'C4 Containers (Μόνο R1) - Σύστημα Διαχείρισης Αιτήσεων Φοιτητών'
+    include student, staff, president, admin, smtp
+    include requests_sys.*
+    exclude * where tag is #later
+  }
+
+  view components of requests_sys.api {
+    title 'C4 Components - API Application (Modular Monolith)'
+    include requests_sys.webapp, ext_systems, requests_sys.db, requests_sys.broker, requests_sys.storage, idp, registry
+    include requests_sys.api.*
+    style ext_systems, idp, registry, requests_sys.storage, requests_sys.api.deadlines, requests_sys.api.registry_client, requests_sys.api.reporting {
+      border dashed
+    }
+  }
+}

@@ -1,0 +1,54 @@
+@startuml
+title Αιτήσεις Φοιτητών - UML Deployment Diagram (Παραγωγή)
+
+skinparam shadowing false
+skinparam node {
+  BorderColor #334155
+}
+
+node "<<device>>\nPC / κινητό" as client {
+  artifact "SPA (στον browser)" as spa
+}
+
+node "<<cloud region>>\nΚέντρο Δεδομένων Ιδρύματος / EU Region - C-01, NFR-10" as eu {
+  node "<<node>>\nLoad balancer" as lb {
+    artifact "Traefik · TLS 1.2+ (NFR-07)" as traefik
+  }
+
+  node "<<VM>>\napp-node-1" as n1 {
+    node "<<executionEnvironment>>\nDocker" as d1 {
+      artifact "student-requests-api:1.0" as api1
+      artifact "student-requests-worker:1.0" as wrk1
+    }
+  }
+
+  node "<<VM>>\napp-node-2" as n2 {
+    node "<<executionEnvironment>>\nDocker" as d2 {
+      artifact "student-requests-api:1.0" as api2
+      artifact "student-requests-worker:1.0" as wrk2
+    }
+  }
+
+  node "<<managed DB>>\nPostgreSQL 17\nprimary + standby" as db
+  node "<<node>>\nRabbitMQ cluster ×3\nquorum queues" as rmq
+  node "<<managed>>\nObject storage (S3)\nR2, IF-04" as s3 #line.dashed
+}
+
+node "<<on-prem>>\nΙδρυματικός SMTP\nIF-01, C-02" as smtp
+node "<<on-prem>>\nΦοιτητολόγιο\nR2, IF-05" as sis #line.dashed
+
+client -- lb : HTTPS
+lb -- n1 : HTTP
+lb -- n2 : HTTP
+
+n1 -- db : SQL/TLS
+n2 -- db : SQL/TLS
+n1 -- rmq : AMQP/TLS
+n2 -- rmq : AMQP/TLS
+n1 -- s3 : S3/HTTPS
+n2 -- s3 : S3/HTTPS
+n1 -- smtp : SMTP/STARTTLS (VPN)
+n2 -- smtp : SMTP/STARTTLS (VPN)
+n1 -- sis : REST/HTTPS
+n2 -- sis : REST/HTTPS
+@enduml
